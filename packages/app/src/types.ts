@@ -18,12 +18,18 @@ export interface Env {
   PUBLISHED_BASE_URL?: string;
   LOADER: WorkerLoader;
   // ---- CAIL model gateway (cail-gateway docs/gateway-contract.md) ----
-  // The public base URL of the CAIL model proxy. The checked-in value is source
+  // The canonical Gateway origin used in model request URLs; the GATEWAY
+  // binding below carries the requests. The checked-in value is source
   // configuration, not proof of the live deployment; verify operations state
   // against the Gateway runtime contract.
   CAIL_API_BASE?: string;
   // Canonical prefix-free model id for the Gateway's OpenAI-compatible path.
   CAIL_MODEL?: string;
+  // Private service binding to the Gateway's GatewayInternal entrypoint. Model
+  // and image-inspection requests use it instead of the public internet.
+  // Optional in the type so isolated tests can omit it; every model path
+  // checks it and fails closed when absent.
+  GATEWAY?: Fetcher;
   // Canonical prefix-free vision model used to inspect project-owned images.
   // Default deepseek-v4.1-flash-1017.
   CAIL_IMAGE_CLASSIFIER?: string;

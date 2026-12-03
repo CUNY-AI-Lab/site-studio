@@ -58,8 +58,8 @@
     "PUBLISHED_BASE_URL": "https://tools.ailab.gc.cuny.edu/site-studio",
     // ---- CAIL model gateway (see cail-gateway docs/gateway-contract.md) ----
     // CAIL_API_BASE: the canonical CAIL Gateway origin. The shared client owns
-    // its /v1 model and quota paths. Chat and image-inspection calls hit
-    // {CAIL_API_BASE}/v1/chat/completions.
+    // its /v1 model and quota paths. Chat and image-inspection calls address
+    // {CAIL_API_BASE}/v1/chat/completions through the GATEWAY binding below.
     "CAIL_API_BASE": "https://tools.ailab.gc.cuny.edu",
     // CAIL_MODEL: canonical, prefix-free Gateway model id. The Gateway owns
     // provider selection and availability. DeepSeek V4.1 Flash 1017 is the
@@ -79,6 +79,17 @@
     // validation requires this exact path and rejects a root-scoped cookie.
     "CSRF_COOKIE_PATH": "/site-studio"
   },
+  // Model and image-inspection requests reach the Gateway through this private
+  // service binding, not the public internet. GatewayInternal is the Gateway's
+  // entrypoint for binding callers. The request URL still names
+  // {CAIL_API_BASE}/v1/chat/completions; the binding chooses the Worker.
+  "services": [
+    {
+      "binding": "GATEWAY",
+      "service": "cail-model-api",
+      "entrypoint": "GatewayInternal"
+    }
+  ],
   // ---- Secrets (never real values here) ----
   // Set via `wrangler secret put` (ops-managed; cail-gateway push-secrets.sh):
   //   CAIL_IDENTITY_JWKS  JSON public JWKS to verify RS256

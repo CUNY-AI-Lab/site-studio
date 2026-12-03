@@ -30,7 +30,7 @@ import {
   type SiteBuilderAgentProps,
   type SnapshotResult,
 } from "../types";
-import { createCailModel, resolveModelId } from "../lib/model";
+import { createCailModel, gatewayBindingFetch, resolveModelId } from "../lib/model";
 import { inspectImage } from "../lib/image-inspection";
 import { PROTECTED_FILE_NAMES } from "../lib/constants";
 import { extractDocumentText } from "../lib/document";
@@ -2529,6 +2529,13 @@ export class SiteBuilderAgent extends AIChatAgent<Env> {
         headers: { "Content-Type": "application/json" }
       });
     }
+    if (!this.env.GATEWAY) {
+      emitDiagnostic("error", "gateway_binding_missing", { status: 500 }, logging);
+      return new Response(JSON.stringify({ error: "Site Studio isn't set up correctly right now. Email ailab@gc.cuny.edu." }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
 
     let scope: Scope;
     try {
@@ -2572,8 +2579,9 @@ export class SiteBuilderAgent extends AIChatAgent<Env> {
       // Correlation propagation: every outbound Gateway chat completion and
       // image-inspection call carries this request's traceparent +
       // X-CAIL-Request-Id so spend and upstream errors are followable end to
-      // end (browser → worker → DO → Gateway).
-      const gatewayFetch = withCorrelationFetch(correlation);
+      // end (browser → worker → DO → Gateway). Both cross the private GATEWAY
+      // service binding, never the public internet.
+      const gatewayFetch = withCorrelationFetch(correlation, gatewayBindingFetch(this.env));
       const model = createCailModel(this.env, identityJwt, gatewayFetch, {
         sessionId: scope.projectId,
       });

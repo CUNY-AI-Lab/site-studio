@@ -53,10 +53,14 @@ Site Studio page on the standalone CAIL Doorway at
 sign-in and returns the browser to the current Site Studio page.
 
 Model traffic goes directly from the app Worker to the CAIL Gateway through
-`@cuny-ai-lab/cail-client` and `@ai-sdk/openai-compatible` at
-the canonical `https://tools.ailab.gc.cuny.edu/v1` API. The checked-in
-`CAIL_API_BASE` is the canonical origin; the shared client owns the `/v1`
-model and quota paths. The active default is the canonical Gateway model
+`@ai-sdk/openai-compatible`, with `@cuny-ai-lab/cail-client` reading the
+Gateway's error envelopes. Requests cross the private `GATEWAY` service binding
+to the `cail-model-api` Worker's `GatewayInternal` entrypoint; they never use
+the public internet. Their URLs still name the canonical
+`https://tools.ailab.gc.cuny.edu/v1` API: the checked-in `CAIL_API_BASE` is
+that origin, the shared client owns the `/v1` model and quota paths, and the
+binding chooses the destination Worker. A deployment without the binding fails
+closed with a setup error. The active default is the canonical Gateway model
 `deepseek-v4.1-flash-1017`; any configured override must also be a canonical,
 prefix-free model ID. The Gateway owns provider selection and availability;
 provider-native and `auto/` aliases are rejected.
@@ -266,6 +270,9 @@ declared in `packages/app/wrangler.jsonc`. Runtime configuration includes:
   count; to send identity headers to `wrangler dev` by hand, set it in
   `.dev.vars` to the local origin
 - `CAIL_API_BASE`, `CAIL_MODEL`, and `CAIL_IMAGE_CLASSIFIER`
+- the `GATEWAY` service binding to `cail-model-api` (entrypoint
+  `GatewayInternal`); under `wrangler dev` it reaches a Gateway only when a
+  local `cail-model-api` dev session is running
 - `PUBLISHED_BASE_URL`
 - `CSRF_COOKIE_PATH=/site-studio`
 - R2, KV, Worker Loader, and Durable Object bindings

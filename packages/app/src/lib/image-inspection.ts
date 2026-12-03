@@ -62,7 +62,7 @@ export async function inspectImage(
   const { abortSignal } = options;
   abortSignal?.throwIfAborted();
 
-  if (!env.CAIL_API_BASE) {
+  if (!env.CAIL_API_BASE || !env.GATEWAY) {
     return { ok: false, message: "Image inspection is not configured right now." };
   }
   if (!jwt) {
@@ -82,7 +82,7 @@ export async function inspectImage(
   try {
     const classifier = resolveImageClassifierId(env);
     const languageModel = createCailModel(
-      { CAIL_API_BASE: env.CAIL_API_BASE, CAIL_MODEL: classifier },
+      { CAIL_API_BASE: env.CAIL_API_BASE, CAIL_MODEL: classifier, GATEWAY: env.GATEWAY },
       jwt,
       options.fetchImpl,
       { sessionId: options.sessionId },
