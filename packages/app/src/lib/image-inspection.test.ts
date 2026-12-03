@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { cailErrorEnvelope, cailErrorResponse } from "@cuny-ai-lab/cail-client/testing";
 import {
@@ -9,7 +9,6 @@ import {
 } from "./image-inspection";
 
 const BASE = "https://cail.example/proxy";
-const env = { CAIL_API_BASE: BASE };
 const PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const PNG_BYTES = Uint8Array.from(atob(PNG_BASE64), (character) => character.charCodeAt(0));
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -34,6 +33,17 @@ function json(body: JsonValue, status = 200): Response {
   });
 }
 
+function asTestGateway(fetchImpl: typeof fetch): Fetcher {
+  const fixture = { fetch: fetchImpl };
+  // SAFETY: Image inspection only calls the binding's fetch method.
+  return fixture as Fetcher;
+}
+
+/** Image env whose GATEWAY service binding is the given fetch stub. */
+function gatewayEnv(fetchImpl: typeof fetch) {
+  return { CAIL_API_BASE: BASE, GATEWAY: asTestGateway(fetchImpl) };
+}
+
 function captureFetch(response: () => Response) {
   let request: { url: string; init: RequestInit } | undefined;
   let calls = 0;
@@ -43,17 +53,21 @@ function captureFetch(response: () => Response) {
     return response();
   };
   return {
-    fetchImpl,
+    env: gatewayEnv(fetchImpl),
     request: () => request,
     calls: () => calls,
   };
 }
 
-function options(fetchImpl: typeof fetch, abortSignal?: AbortSignal): ImageInspectionOptions {
-  return { sessionId: "project-1", fetchImpl, abortSignal };
+function options(abortSignal?: AbortSignal): ImageInspectionOptions {
+  return { sessionId: "project-1", abortSignal };
 }
 
 describe("inspectImage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("uses the canonical DeepSeek V4.1 Flash vision model by default", () => {
     expect(DEFAULT_CAIL_IMAGE_CLASSIFIER).toBe("deepseek-v4.1-flash-1017");
     expect(resolveImageClassifierId({})).toBe("deepseek-v4.1-flash-1017");
@@ -78,11 +92,12 @@ describe("inspectImage", () => {
       }],
     }));
 
+    const globalFetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("public internet used"));
     const result = await inspectImage(
-      { ...env, CAIL_IMAGE_CLASSIFIER: DEFAULT_CAIL_IMAGE_CLASSIFIER },
+      { ...capture.env, CAIL_IMAGE_CLASSIFIER: DEFAULT_CAIL_IMAGE_CLASSIFIER },
       "jwt-token",
       PNG_BYTES,
-      options(capture.fetchImpl),
+      options(),
     );
 
     expect(result).toEqual({
@@ -90,6 +105,7 @@ describe("inspectImage", () => {
       observation: "A blue academic poster beside a wooden desk.",
       contentType: "image/png",
     });
+    expect(globalFetch).not.toHaveBeenCalled();
     const request = capture.request();
     expect(request?.url).toBe(`${BASE}/v1/chat/completions`);
     expect(new Headers(request?.init.headers).get("authorization")).toBe("Bearer jwt-token");
@@ -107,14 +123,21 @@ describe("inspectImage", () => {
     ]));
   });
 
+  it("is unavailable without the GATEWAY binding and makes no request", async () => {
+    const globalFetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("public internet used"));
+    const result = await inspectImage({ CAIL_API_BASE: BASE }, "jwt-token", PNG_BYTES, options());
+    expect(result).toEqual({ ok: false, message: "Image inspection is not configured right now." });
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid and oversized bytes before making a model request", async () => {
     const capture = captureFetch(() => json({}));
-    const invalid = await inspectImage(env, "jwt-token", new Uint8Array([1, 2, 3]), options(capture.fetchImpl));
+    const invalid = await inspectImage(capture.env, "jwt-token", new Uint8Array([1, 2, 3]), options());
     expect(invalid).toEqual({ ok: false, message: "That file is not a supported image." });
 
     const oversized = new Uint8Array(10 * 1024 * 1024 + 1);
     oversized.set(PNG_BYTES);
-    const tooLarge = await inspectImage(env, "jwt-token", oversized, options(capture.fetchImpl));
+    const tooLarge = await inspectImage(capture.env, "jwt-token", oversized, options());
     expect(tooLarge).toEqual({ ok: false, message: "Images must be 10MB or smaller." });
     expect(capture.calls()).toBe(0);
   });
@@ -135,7 +158,7 @@ describe("inspectImage", () => {
         signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       });
     };
-    const inspecting = inspectImage(env, "jwt-token", PNG_BYTES, options(fetchImpl, controller.signal));
+    const inspecting = inspectImage(gatewayEnv(fetchImpl), "jwt-token", PNG_BYTES, options(controller.signal));
     await ready;
     controller.abort(new DOMException("Stopped", "AbortError"));
 
@@ -146,7 +169,7 @@ describe("inspectImage", () => {
 
   it("returns a sanitized failure for provider errors", async () => {
     const capture = captureFetch(() => new Response("private provider detail", { status: 500 }));
-    const result = await inspectImage(env, "jwt-token", PNG_BYTES, options(capture.fetchImpl));
+    const result = await inspectImage(capture.env, "jwt-token", PNG_BYTES, options());
     expect(result).toEqual({ ok: false, message: "Image inspection failed. Try again in a moment." });
   });
 
@@ -155,7 +178,7 @@ describe("inspectImage", () => {
     [401, "authentication_required", "authentication_error", "Sign in again to continue."],
   ])("preserves a Gateway %s decision through the AI SDK", async (status, code, type, message) => {
     const capture = captureFetch(() => cailErrorResponse(status, cailErrorEnvelope({ code, type, message })));
-    const result = await inspectImage(env, "jwt-token", PNG_BYTES, options(capture.fetchImpl));
+    const result = await inspectImage(capture.env, "jwt-token", PNG_BYTES, options());
 
     expect(result).toEqual({ ok: false, message });
     expect(capture.calls()).toBe(1);

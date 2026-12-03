@@ -76,7 +76,9 @@ field and the current public `main` SHA. It checks out that exact SHA, rechecks
 both HEAD and `main` immediately before mutation, and uses the existing
 `site-studio-production` concurrency group. It deploys with the SHA as both the
 version tag and part of the message, reads back the single 100% version, canonical
-CAIL API binding, and `CAIL_IDENTITY_JWKS` name without reading the secret value,
+CAIL API binding, `GATEWAY` service binding to `cail-model-api`'s
+`GatewayInternal` entrypoint, and `CAIL_IDENTITY_JWKS` name without reading the
+secret value,
 then runs the existing exact-version public readiness probes.
 
 ## Release-order limitation

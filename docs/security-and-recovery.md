@@ -26,7 +26,10 @@ response-provided URL or current-page query into a redirect target.
 
 The CAIL Gateway credential is a separate verified JWT with gateway audience,
 bound to the same subject. The Worker removes caller authority and routing
-headers before forwarding the verified gateway identity and `X-CAIL-App: site-studio`. The
+headers before forwarding the verified gateway identity and `X-CAIL-App: site-studio`.
+Model and image-inspection requests carry that credential only over the private
+`GATEWAY` service binding to the `cail-model-api` Worker's `GatewayInternal`
+entrypoint, never over the public internet. A missing binding fails closed. The
 repository contains no model-provider keys. Before each new or continued model
 turn, the CSRF-protected refresh route verifies the app and Gateway legs and
 replaces the existing owner/project socket's connection-local credential. It

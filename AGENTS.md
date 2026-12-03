@@ -170,6 +170,8 @@ must not be presented as evidence of either.
 - Do not add compatibility layers beyond the first-login import and the
   receipt-bound operator recovery redirect described above
 - Preserve the exact two-leg CAIL identity and direct CAIL Gateway model path
+  over the private `GATEWAY` service binding (`cail-model-api`, entrypoint
+  `GatewayInternal`); model requests never use the public internet
 - Do not impose arbitrary model token, step, timeout, or message caps
 - Call tests E2E only when they cross real process and resource boundaries
 - Trust identity headers only on the canonical Doorway origin

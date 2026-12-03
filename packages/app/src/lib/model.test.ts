@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { generateText, isLoopFinished, streamText, tool } from "ai";
 import { z } from "zod";
 import { extractCailError } from "@cuny-ai-lab/cail-client";
@@ -10,8 +10,10 @@ import {
   canonicalCailApiBase,
   createCailAuthorityFetch,
   createCailModel,
+  gatewayBindingFetch,
   resolveModelId,
 } from "./model";
+import { mintCorrelation, withCorrelationFetch } from "./logging";
 
 const VALID_REQUEST_ID = "019f8bdc-342a-76e1-ba71-005d69808f86";
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -24,6 +26,21 @@ function asFetch(stub: (input: RequestInfo | URL, init?: RequestInit) => Promise
   // model boundary and return real Response objects.
   return stub as typeof fetch;
 }
+
+function asTestGateway(fetchImpl: typeof fetch): Fetcher {
+  const fixture = { fetch: fetchImpl };
+  // SAFETY: The model transport only calls the binding's fetch method.
+  return fixture as Fetcher;
+}
+
+/** Model env whose GATEWAY service binding is the given fetch stub. */
+function gatewayEnv(fetchImpl: typeof fetch, extra: { CAIL_API_BASE?: string; CAIL_MODEL?: string } = {}) {
+  return { CAIL_API_BASE: "https://cail.example", ...extra, GATEWAY: asTestGateway(fetchImpl) };
+}
+
+const unusedGateway = asTestGateway(asFetch(async () => {
+  throw new Error("this test makes no gateway request");
+}));
 
 describe("model-call JWT expiry guard", () => {
   const token = (exp: number) => `header.${btoa(JSON.stringify({ exp })).replace(/=/g, "")}.signature`;
@@ -72,15 +89,24 @@ describe("createCailModel", () => {
     );
   });
 
+  it("throws when the GATEWAY service binding is absent (no public-internet fallback)", () => {
+    expect(() => createCailModel({ CAIL_API_BASE: "https://cail.example" }, "jwt")).toThrow(
+      "Site Studio isn't set up correctly right now. Email ailab@gc.cuny.edu."
+    );
+    expect(() => gatewayBindingFetch({})).toThrow(
+      "Site Studio isn't set up correctly right now. Email ailab@gc.cuny.edu."
+    );
+  });
+
   it("throws when the caller has no identity JWT (gateway is JWT-first/strict)", () => {
     expect(() =>
-      createCailModel({ CAIL_API_BASE: "https://cail.example/proxy" }, null)
+      createCailModel({ CAIL_API_BASE: "https://cail.example/proxy", GATEWAY: unusedGateway }, null)
     ).toThrow("Sign in to continue.");
   });
 
   it("builds a language model bound to the gateway chat endpoint", () => {
     const model = createCailModel(
-      { CAIL_API_BASE: "https://cail.example/proxy", CAIL_MODEL: "gpt-oss-120b" },
+      { CAIL_API_BASE: "https://cail.example/proxy", CAIL_MODEL: "gpt-oss-120b", GATEWAY: unusedGateway },
       "jwt-token"
     );
     // createOpenAICompatible returns a model object (not the bare string branch
@@ -111,7 +137,7 @@ describe("gateway quota errors at the adapter boundary", () => {
         }
       );
     });
-    const model = createCailModel({ CAIL_API_BASE: "https://cail.example" }, "jwt", upstream);
+    const model = createCailModel(gatewayEnv(upstream), "jwt");
 
     let thrown: unknown;
     try {
@@ -154,7 +180,7 @@ describe("gateway quota errors at the adapter boundary", () => {
         }
       );
     });
-    const model = createCailModel({ CAIL_API_BASE: "https://cail.example" }, "jwt", upstream);
+    const model = createCailModel(gatewayEnv(upstream), "jwt");
 
     const thrown = await generateText({ model, prompt: "hi", maxRetries: 0 }).catch((cause: unknown) => cause);
 
@@ -174,9 +200,9 @@ describe("gateway quota errors at the adapter boundary", () => {
   });
 
   it("permits plaintext only for an explicit loopback development gateway", () => {
-    expect(() => createCailModel({ CAIL_API_BASE: "http://localhost:8787" }, "jwt"))
+    expect(() => createCailModel({ CAIL_API_BASE: "http://localhost:8787", GATEWAY: unusedGateway }, "jwt"))
       .not.toThrow();
-    expect(() => createCailModel({ CAIL_API_BASE: "http://gateway.example" }, "jwt"))
+    expect(() => createCailModel({ CAIL_API_BASE: "http://gateway.example", GATEWAY: unusedGateway }, "jwt"))
       .toThrow(/HTTPS|loopback/i);
   });
 
@@ -254,11 +280,7 @@ describe("createCailModel wire contract", () => {
 
   it("submits the default model to the chat-completions endpoint", async () => {
     const { fetch: stub, captured } = makeCaptureFetch();
-    const model = createCailModel(
-      { CAIL_API_BASE: "https://cail.example" },
-      "jwt-token",
-      stub,
-    );
+    const model = createCailModel(gatewayEnv(stub), "jwt-token");
 
     await generateText({ model, prompt: "Build a site.", maxRetries: 0 });
 
@@ -312,11 +334,7 @@ describe("createCailModel wire contract", () => {
         headers: { "content-type": "text/event-stream" },
       });
     });
-    const model = createCailModel(
-      { CAIL_API_BASE: "https://cail.example", CAIL_MODEL: "gpt-oss-120b" },
-      "jwt",
-      upstream,
-    );
+    const model = createCailModel(gatewayEnv(upstream, { CAIL_MODEL: "gpt-oss-120b" }), "jwt");
 
     const result = streamText({
       model,
@@ -346,9 +364,8 @@ describe("createCailModel wire contract", () => {
   it("preserves an explicit model choice and sends trusted headers", async () => {
     const { fetch: stub, captured } = makeCaptureFetch();
     const model = createCailModel(
-      { CAIL_API_BASE: "https://cail.example/proxy", CAIL_MODEL: "gpt-oss-120b" },
+      gatewayEnv(stub, { CAIL_API_BASE: "https://cail.example/proxy", CAIL_MODEL: "gpt-oss-120b" }),
       "jwt-token",
-      stub
     );
 
     await generateText({ model, prompt: "hi" });
@@ -380,9 +397,9 @@ describe("createCailModel wire contract", () => {
       return chatCompletionResponse();
     });
     const model = createCailModel(
-      { CAIL_API_BASE: "https://cail.example" },
+      gatewayEnv(stub),
       "verified-jwt",
-      stub,
+      undefined,
       { sessionId: "project-123" },
     );
     const hostileHeaders = {
@@ -435,7 +452,7 @@ describe("createCailModel wire contract", () => {
         headers: { "content-type": "application/json" },
       });
     });
-    const model = createCailModel({ CAIL_API_BASE: "https://cail.example" }, "jwt", stub);
+    const model = createCailModel(gatewayEnv(stub), "jwt");
     await generateText({ model, prompt: "hello", maxRetries: 0 }).catch(() => undefined);
     expect(calls).toBe(1);
   });
@@ -446,7 +463,7 @@ describe("createCailModel wire contract", () => {
       calls += 1;
       throw new TypeError("connection reset");
     });
-    const model = createCailModel({ CAIL_API_BASE: "https://cail.example" }, "jwt", stub);
+    const model = createCailModel(gatewayEnv(stub), "jwt");
     await generateText({ model, prompt: "hello", maxRetries: 0 }).catch(() => undefined);
     expect(calls).toBe(1);
   });
@@ -458,7 +475,7 @@ describe("createCailModel wire contract", () => {
       calls += 1;
       return chatCompletionResponse();
     });
-    const model = createCailModel({ CAIL_API_BASE: "https://cail.example" }, expired, stub);
+    const model = createCailModel(gatewayEnv(stub), expired);
     await generateText({ model, prompt: "hello", maxRetries: 0 }).catch(() => undefined);
     expect(calls).toBe(0);
   });
@@ -489,5 +506,88 @@ describe("createCailModel wire contract", () => {
     expect(captured?.get("cookie")).toBeNull();
     expect(captured?.get("x-cail-identity-jwt")).toBeNull();
     expect(captured?.get("x-provider-key")).toBeNull();
+  });
+});
+
+/** The GATEWAY service binding is the only transport for model requests. */
+describe("createCailModel GATEWAY binding transport", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const completion = () =>
+    new Response(
+      JSON.stringify({
+        id: "chatcmpl-binding",
+        object: "chat.completion",
+        created: 0,
+        model: "deepseek-v4.1-flash-1017",
+        choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  const streamedCompletion = () =>
+    new Response(
+      'data: {"id":"chatcmpl-binding","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'
+        + "data: [DONE]\n\n",
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    );
+
+  it("sends buffered and streamed requests through the binding, never global fetch", async () => {
+    const globalFetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("public internet used"));
+    const requests: Request[] = [];
+    const binding = asFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      requests.push(request);
+      // SAFETY: The model provider sends a JSON object at this test seam.
+      const body = (await request.clone().json()) as JsonObject;
+      return body.stream === true ? streamedCompletion() : completion();
+    });
+    const model = createCailModel(gatewayEnv(binding), "verified-jwt", undefined, { sessionId: "project-9" });
+
+    await generateText({ model, prompt: "hello", maxRetries: 0 });
+    const streamed = streamText({ model, prompt: "hello", maxRetries: 0 });
+    expect(await streamed.text).toBe("ok");
+
+    expect(globalFetch).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(2);
+    for (const request of requests) {
+      expect(request.url).toBe("https://cail.example/v1/chat/completions");
+      expect(request.method).toBe("POST");
+      expect(request.headers.get("authorization")).toBe("Bearer verified-jwt");
+      expect(request.headers.get("x-cail-app")).toBe("site-studio");
+      expect(request.headers.get("x-cail-session-id")).toBe("project-9");
+      expect(request.redirect).toBe("manual");
+    }
+  });
+
+  it("keeps request correlation when the agent wraps the binding", async () => {
+    const globalFetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("public internet used"));
+    const correlation = mintCorrelation();
+    const requests: Request[] = [];
+    const env = gatewayEnv(asFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(new Request(input, init));
+      return completion();
+    }));
+    // Mirrors SiteBuilderAgent: correlation headers over the binding transport.
+    const model = createCailModel(
+      env,
+      "verified-jwt",
+      withCorrelationFetch(correlation, gatewayBindingFetch(env)),
+      { sessionId: "project-9" },
+    );
+
+    await generateText({ model, prompt: "hello", maxRetries: 0 });
+
+    expect(globalFetch).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(1);
+    const request = requests[0];
+    expect(request?.url).toBe("https://cail.example/v1/chat/completions");
+    expect(request?.headers.get("authorization")).toBe("Bearer verified-jwt");
+    expect(request?.headers.get("x-cail-app")).toBe("site-studio");
+    expect(request?.headers.get("x-cail-request-id")).toBe(correlation.request_id);
+    expect(request?.headers.get("traceparent")).toBe(
+      `00-${correlation.trace_id}-${correlation.span_id}-00`,
+    );
   });
 });

@@ -16,7 +16,14 @@ export const DEFAULT_CAIL_MODEL = "deepseek-v4.1-flash-1017";
 export interface CailModelEnv {
   CAIL_API_BASE?: string;
   CAIL_MODEL?: string;
+  /**
+   * Private service binding to the Gateway's `GatewayInternal` entrypoint.
+   * Every model request crosses this binding; none uses the public internet.
+   */
+  GATEWAY?: Fetcher;
 }
+
+const SETUP_ERROR = "Site Studio isn't set up correctly right now. Email ailab@gc.cuny.edu.";
 
 export interface CailModelOptions {
   /** Enable provider JSON-schema output only for a proven model path. */
@@ -109,6 +116,20 @@ export function canonicalCailApiBase(apiBase: string): string {
   return apiBase.replace(/\/+$/, "");
 }
 
+/**
+ * Transport for Gateway requests: the `GATEWAY` service binding. The request
+ * URL keeps the canonical `CAIL_API_BASE` origin and `/v1` path, but the
+ * binding, not DNS, chooses the destination Worker.
+ */
+export function gatewayBindingFetch(env: Pick<CailModelEnv, "GATEWAY">): typeof fetch {
+  const gateway = env.GATEWAY;
+  if (!gateway) {
+    throw new Error(SETUP_ERROR);
+  }
+  const bindingFetch: typeof fetch = (input, init) => gateway.fetch(input, init);
+  return bindingFetch;
+}
+
 const SAFE_GATEWAY_HEADERS = [
   "accept",
   "user-agent",
@@ -123,7 +144,7 @@ const SAFE_GATEWAY_HEADERS = [
  */
 export function createCailAuthorityFetch(
   identityJwt: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch,
   sessionId?: string,
 ): typeof fetch {
   const authorityFetch: typeof fetch = (input, init) => {
@@ -154,10 +175,9 @@ export function createCailAuthorityFetch(
       ...init,
       headers: safeHeaders,
       credentials: "omit",
-      // Cloudflare recommends manual redirect handling when a subrequest
-      // carries Authorization: the 3xx response is returned without forwarding
-      // the bearer to another origin, and the provider treats it as one failed
-      // upstream response.
+      // Service bindings support manual redirect handling. A 3xx response is
+      // returned without following it with the bearer attached, and the
+      // provider treats it as one failed upstream response.
       redirect: "manual",
     });
   };
@@ -177,14 +197,15 @@ export function resolveModelId(env: CailModelEnv): string {
  * the OpenAI-compatible provider. The final fetch seam strips any per-call
  * authority/routing headers and stamps the server-owned bearer and app slug.
  *
- * Throws when `CAIL_API_BASE` is unset. The checked-in value is not a live
- * deployment attestation, and there is no local fallback because there are no
- * provider keys to fall back to. Throws when the caller
+ * Throws when `CAIL_API_BASE` or the `GATEWAY` service binding is absent. The
+ * checked-in values are not a live deployment attestation, and there is no
+ * public-internet or provider-key fallback. Throws when the caller
  * has no identity JWT: the client library requires a credential, and a
  * JWT-less request could only ever earn the gateway's
  * `authentication_required` envelope.
  *
- * `fetchImpl` is an optional test seam for capturing the outbound request.
+ * `fetchImpl` replaces the default `GATEWAY` binding transport. The agent
+ * passes the binding wrapped with request correlation headers.
  */
 export function createCailModel(
   env: CailModelEnv,
@@ -192,15 +213,19 @@ export function createCailModel(
   fetchImpl?: typeof fetch,
   options: CailModelOptions = {},
 ): LanguageModel {
-  if (!env.CAIL_API_BASE) {
-    throw new Error("Site Studio isn't set up correctly right now. Email ailab@gc.cuny.edu.");
+  if (!env.CAIL_API_BASE || !env.GATEWAY) {
+    throw new Error(SETUP_ERROR);
   }
   if (!identityJwt) {
     throw new Error("Sign in to continue.");
   }
 
   const baseUrl = canonicalCailApiBase(env.CAIL_API_BASE);
-  const gatewayFetch = createCailAuthorityFetch(identityJwt, fetchImpl, options.sessionId);
+  const gatewayFetch = createCailAuthorityFetch(
+    identityJwt,
+    fetchImpl ?? gatewayBindingFetch(env),
+    options.sessionId,
+  );
 
   const provider = createOpenAICompatible({
     name: "cail",

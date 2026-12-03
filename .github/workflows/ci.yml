@@ -314,6 +314,13 @@ jobs:
               | select(.name == "CAIL_API_BASE"
                 and .type == "plain_text"
                 and .text == "https://tools.ailab.gc.cuny.edu")
+            ] | length) == 1 and
+            ([ $bindings[] | select(.name == "GATEWAY") ] | length) == 1 and
+            ([ $bindings[]
+              | select(.name == "GATEWAY"
+                and .type == "service"
+                and .service == "cail-model-api"
+                and .entrypoint == "GatewayInternal")
             ] | length) == 1
           ' <<<"$version" >/dev/null
           deployment="$(bunx wrangler deployments status --name site-studio-app --json 2>/dev/null)"
