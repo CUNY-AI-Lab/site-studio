@@ -7,7 +7,14 @@ bindings, secrets, backups, or deployed versions.
 
 Product routes accept only a verified `X-CAIL-Identity-JWT`: RS256, required
 `kid`, configured public JWKS, one exact deployment issuer, and scalar audience
-`cail:site-studio`. Missing or invalid identity returns the exact nested CAIL
+`cail:site-studio`. Identity and Gateway-leg headers count only when the
+request URL origin is exactly `CAIL_CANONICAL_ORIGIN`. Doorway reaches the
+Worker through a service binding and builds every forwarded request on that
+origin. The Worker's workers.dev address is public and accepts any header a
+client sets, so identity headers on it, or on any other origin, are ignored and
+the request is anonymous. A missing or malformed origin setting rejects every
+identity. Admission's recovery calls are RPC methods and do not use request
+identity. Missing or invalid identity returns the exact nested CAIL
 `authentication_required` envelope (`code`, `message`, and the fixed
 `/launch/site-studio` path). The JWT subject is the durable owner key;
 email and profile names are display data only. The legacy session cookie is an

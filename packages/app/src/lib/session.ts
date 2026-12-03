@@ -117,7 +117,10 @@ async function migrateAnonymousSessionIfPresent(
  *      The legacy cookie is an import source only; no subject-keyed session
  *      cookie or KV record is issued or consulted for authentication. Other
  *      bare X-CAIL-* headers are ignored — this worker is
- *      reachable on workers.dev, where anyone can set them.
+ *      reachable on workers.dev, where anyone can set them. Identity headers
+ *      count only when the request URL origin is exactly
+ *      `CAIL_CANONICAL_ORIGIN`, the origin Doorway's service binding uses;
+ *      elsewhere the request is treated as carrying no identity.
  *   2. No identity → 401 `authentication_required`. The one preceding
  *      exception is the validated, read-only preview capability. Legacy
  *      sessions are data import sources only; they never authenticate a request.

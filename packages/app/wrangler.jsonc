@@ -69,6 +69,11 @@
     // inspect_image for project-owned uploads.
     "CAIL_IMAGE_CLASSIFIER": "deepseek-v4.1-flash-1017",
     "CAIL_IDENTITY_ISSUER": "https://tools.ailab.gc.cuny.edu/cail-sso",
+    // CAIL_CANONICAL_ORIGIN: Doorway's exact origin. Doorway's service binding
+    // forwards requests on this origin, so identity headers count only there.
+    // On workers.dev or any other origin they are ignored, which keeps a
+    // client from presenting its own token directly to this Worker.
+    "CAIL_CANONICAL_ORIGIN": "https://tools.ailab.gc.cuny.edu",
     // Script-readable anti-CSRF delivery cookie scope. This deployment shares
     // its origin with sibling tools and untrusted published content, so runtime
     // validation requires this exact path and rejects a root-scoped cookie.

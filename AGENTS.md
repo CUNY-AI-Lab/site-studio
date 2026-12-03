@@ -172,9 +172,10 @@ must not be presented as evidence of either.
 - Preserve the exact two-leg CAIL identity and direct CAIL Gateway model path
 - Do not impose arbitrary model token, step, timeout, or message caps
 - Call tests E2E only when they cross real process and resource boundaries
-- Use `bun run e2e:live` for the direct signed-identity production product
-  path; it owns only its random project and is not evidence of a CUNY/Doorway
-  browser login
+- Trust identity headers only on the canonical Doorway origin
+  (`CAIL_CANONICAL_ORIGIN`). The workers.dev address stays reachable for the
+  anonymous release probes, so a token sent there must not authenticate; there
+  is no direct signed-identity production check
 - Production release is CI-only: `.github/workflows/ci.yml` verifies PRs and
   main, then serializes the main build/deploy. Exact-SHA readback and health,
   root, and unauthenticated no-store-401 probes are release gates. There is no

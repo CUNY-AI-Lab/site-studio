@@ -1,4 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { CAIL_CANONICAL_ISSUER } from "@cuny-ai-lab/cail-identity";
+import {
+  canonicalTestSubject,
+  createTestIdentityIssuer,
+  type TestIdentityIssuer,
+} from "@cuny-ai-lab/cail-identity/testing";
 import type { Env } from "./types";
 
 import worker from "./worker";
@@ -112,5 +118,89 @@ describe("mounted Worker dispatch", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/html");
     expect(assetFetch).toHaveBeenCalledOnce();
+  });
+});
+
+/**
+ * The production release probes read health, the root page, and the anonymous
+ * 401 envelope from workers.dev. They must keep passing, and a token presented
+ * there must not authenticate.
+ */
+describe("workers.dev release probes", () => {
+  const WORKERS_DEV = "https://site-studio-app.ailab-452.workers.dev";
+  const VERSION_ID = "0b1c2d3e-4f50-4a61-8b72-93a4b5c6d7e8";
+  let issuer: TestIdentityIssuer;
+
+  beforeAll(async () => {
+    issuer = await createTestIdentityIssuer({ kid: "probe", issuer: CAIL_CANONICAL_ISSUER });
+  });
+
+  function productionEnv(assetFetch?: Fetcher): Env {
+    return {
+      ...createEnv(assetFetch),
+      CAIL_IDENTITY_JWKS: issuer.jwksJson,
+      CAIL_IDENTITY_ISSUER: CAIL_CANONICAL_ISSUER,
+      CAIL_CANONICAL_ORIGIN: "https://tools.ailab.gc.cuny.edu",
+      CF_VERSION_METADATA: { id: VERSION_ID, tag: "", timestamp: "" },
+    };
+  }
+
+  async function expectAuthenticationRequired(response: Response): Promise<void> {
+    expect(response.status).toBe(401);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual({
+      error: {
+        code: "authentication_required",
+        message: "Please sign in to continue.",
+        launch: "/launch/site-studio",
+      },
+    });
+  }
+
+  it("serves health with the deployed version id", async () => {
+    const response = await worker.fetch(
+      new Request(`${WORKERS_DEV}/site-studio/api/health`),
+      productionEnv(),
+      createExecutionContext(),
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      status: "ok",
+      product_id: "site-studio",
+      version_id: VERSION_ID,
+    });
+  });
+
+  it("serves the root page", async () => {
+    const assetFetch = vi.fn(async () => new Response("<html>Site Studio</html>", {
+      status: 200,
+      headers: { "content-type": "text/html" },
+    }));
+    const response = await worker.fetch(
+      new Request(`${WORKERS_DEV}/site-studio/`),
+      productionEnv(asTestFetcher(assetFetch)),
+      createExecutionContext(),
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it("returns the anonymous 401 envelope with or without a presented token", async () => {
+    await expectAuthenticationRequired(await worker.fetch(
+      new Request(`${WORKERS_DEV}/site-studio/api/csrf`),
+      productionEnv(),
+      createExecutionContext(),
+    ));
+
+    const token = await issuer.mintIdentityJwt({
+      audience: "cail:site-studio",
+      subject: canonicalTestSubject("workers-dev-probe"),
+    });
+    await expectAuthenticationRequired(await worker.fetch(
+      new Request(`${WORKERS_DEV}/site-studio/api/csrf`, {
+        headers: { "X-CAIL-Identity-JWT": token },
+      }),
+      productionEnv(),
+      createExecutionContext(),
+    ));
   });
 });

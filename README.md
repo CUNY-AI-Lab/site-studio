@@ -37,7 +37,13 @@ snapshots, not publish artifacts, provide content recovery.
 
 Private product routes require `X-CAIL-Identity-JWT`, verified as RS256 against
 the configured JWKS with the exact issuer and scalar audience
-`cail:site-studio`. The signed CAIL subject is preserved byte-for-byte as the
+`cail:site-studio`. Identity headers count only when the request URL origin is
+exactly `CAIL_CANONICAL_ORIGIN` (`https://tools.ailab.gc.cuny.edu`), the origin
+Doorway uses for every request it forwards over its service binding. The same
+Worker also answers at `https://site-studio-app.ailab-452.workers.dev`, where a
+client can set any header; there, identity headers are ignored and the request
+is anonymous. A missing or malformed `CAIL_CANONICAL_ORIGIN` rejects every
+identity. The signed CAIL subject is preserved byte-for-byte as the
 owner key. Email, display names, cookies, and caller-supplied identity headers
 never select ownership.
 
@@ -245,35 +251,20 @@ The remaining test suite contains unit, component, in-process route, and
 Worker-boundary tests. Those labels are intentional: acceptance of authoring
 or publishing requires a real browser and real Worker/resource boundary.
 
-`bun run e2e:live` exercises the standalone production Worker with short-lived
-app and Gateway identity JWTs supplied through the environment. It requires an
-admitted identity that already owns a public handle, creates one random project,
-runs an uncapped authoring turn through the real codemode tool, and verifies the
-tool receipt, persisted chat/project/files, preview, publish, and direct public
-serving (including linked CSS and JavaScript through both the standalone Worker
-and configured Doorway). Because the chat transport broadcasts its terminal
-frame before persistence completes, the check reconciles the exact persisted
-history endpoint until the codemode receipt appears or the named 30-second
-chat-persistence acceptance deadline is reached. This is a product propagation
-gate, not model-quality scoring. It then deletes the project through the
-product API and recreates it once to prove its chat history was cleared. It
-neither manages Cloudflare storage directly nor changes the identity's handle.
-This proves the signed-identity Worker-to-Gateway product path and the
-configured public serving path; it is not a CUNY browser login test.
-
-The required environment variables are `SITE_STUDIO_URL` (set to
-`https://site-studio-app.ailab-452.workers.dev/site-studio/`),
-`SITE_STUDIO_APP_IDENTITY_JWT`, and
-`SITE_STUDIO_GATEWAY_IDENTITY_JWT`. The two short-lived JWTs must have the same
-subject and their respective production audiences. Keep them in the invoking
-process; do not put them in files or command arguments. They must remain valid
-through the cleanup requests; a cleanup failure prints the random proof-project
-name so the same identity can remove it after obtaining fresh tokens.
+There is no signed-in check against production. The former `bun run e2e:live`
+sent app and Gateway identity JWTs straight to the Worker's workers.dev address,
+the same way a forged token would arrive. The Worker now ignores identity
+headers there, so that script could no longer authenticate and was removed. The
+release job's anonymous health, root, and 401 probes remain the production
+evidence; a signed-in production check needs a real Doorway browser session.
 
 `packages/app/.dev.vars` is gitignored. Deployment bindings and defaults are
 declared in `packages/app/wrangler.jsonc`. Runtime configuration includes:
 
 - `CAIL_IDENTITY_JWKS` (secret) and the canonical `CAIL_IDENTITY_ISSUER`
+- `CAIL_CANONICAL_ORIGIN`, the exact Doorway origin on which identity headers
+  count; to send identity headers to `wrangler dev` by hand, set it in
+  `.dev.vars` to the local origin
 - `CAIL_API_BASE`, `CAIL_MODEL`, and `CAIL_IMAGE_CLASSIFIER`
 - `PUBLISHED_BASE_URL`
 - `CSRF_COOKIE_PATH=/site-studio`

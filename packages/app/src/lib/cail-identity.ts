@@ -2,9 +2,13 @@
  * CAIL gateway identity (CUNYLogin SSO) for the site-studio-app worker.
  *
  * CAIL Doorway authenticates the browser and injects identity JWT headers on
- * each request it forwards. This worker is also directly reachable on its
- * workers.dev URL, so bare `X-CAIL-*` headers prove nothing — anyone can set
- * them. Identity is accepted only from the verified JWT.
+ * each request it forwards over its service binding. Doorway builds every
+ * forwarded request on its canonical origin (`CAIL_CANONICAL_ORIGIN`). This
+ * worker is also directly reachable on its workers.dev URL, where anyone can
+ * set any header, so identity headers count only on a request whose URL origin
+ * is exactly the canonical origin. On any other origin they are ignored as if
+ * absent. Bare `X-CAIL-*` headers prove nothing; identity is accepted only
+ * from the verified JWT.
  *
  * JWT verification is delegated to the shared `@cuny-ai-lab/cail-identity`
  * primitive. Site Studio accepts one contract: RS256, a public key selected
@@ -33,6 +37,7 @@ export type { CailIdentity };
 export interface IdentityVerificationEnv {
   CAIL_IDENTITY_JWKS?: string;
   CAIL_IDENTITY_ISSUER?: string;
+  CAIL_CANONICAL_ORIGIN?: string;
 }
 
 export type RequestIdentityResolution =
@@ -83,14 +88,58 @@ async function loadVerifier(
 }
 
 /**
+ * The configured Doorway origin, or null when the value is missing or is not
+ * exactly an origin. HTTPS is required; plain HTTP is accepted only for a
+ * loopback host so the local browser harness can stand in for Doorway.
+ */
+export function canonicalIdentityOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return null;
+  }
+  const loopback =
+    parsed.hostname === "localhost"
+    || parsed.hostname === "127.0.0.1"
+    || parsed.hostname === "[::1]";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback)) return null;
+  // Exact origin form only: no path, query, fragment, credentials, trailing
+  // slash, or case and whitespace variants.
+  return parsed.origin === value ? parsed.origin : null;
+}
+
+/**
+ * Where a request's identity headers may be trusted from:
+ * - `doorway`: the URL origin is exactly the canonical Doorway origin;
+ * - `untrusted`: any other origin (workers.dev or anything else), where the
+ *   headers are ignored as if absent;
+ * - `misconfigured`: `CAIL_CANONICAL_ORIGIN` is missing or malformed, so no
+ *   request can carry identity and authentication fails closed.
+ */
+export function identityIngress(
+  request: Request,
+  env: Pick<IdentityVerificationEnv, "CAIL_CANONICAL_ORIGIN">,
+): "doorway" | "untrusted" | "misconfigured" {
+  const canonical = canonicalIdentityOrigin(env.CAIL_CANONICAL_ORIGIN);
+  if (canonical === null) return "misconfigured";
+  return new URL(request.url).origin === canonical ? "doorway" : "untrusted";
+}
+
+/**
  * Verify the canonical request identity. Only the verified identity is
  * returned; model calls forward the separately verified gateway leg.
+ * Identity headers on a non-canonical origin resolve as absent.
  */
 export async function resolveRequestIdentity(
   request: Request,
   env: IdentityVerificationEnv
 ): Promise<RequestIdentityResolution> {
   if (!request.headers.has(CAIL_IDENTITY_HEADER)) return { status: "absent" };
+  const ingress = identityIngress(request, env);
+  if (ingress === "misconfigured") return { status: "invalid" };
+  if (ingress === "untrusted") return { status: "absent" };
 
   const token = request.headers.get(CAIL_IDENTITY_HEADER)?.trim() ?? "";
   if (!token) return { status: "invalid" };
@@ -133,13 +182,16 @@ export function cailAuthRequiredResponse(): Response {
  * Resolve the keyring gateway leg (identity-keyring-v1) for a request whose
  * app leg already verified: full verification against the cail:gateway
  * audience plus subject agreement. Returns the token to forward, null when
- * absent, or "invalid" (callers fail closed).
+ * absent or sent to a non-canonical origin, or "invalid" (callers fail closed).
  */
 export async function resolveKeyringGatewayJwt(
   request: Request,
   env: IdentityVerificationEnv,
   verifiedSubject: string,
 ): Promise<string | null | "invalid"> {
+  const ingress = identityIngress(request, env);
+  if (ingress === "misconfigured") return "invalid";
+  if (ingress === "untrusted") return null;
   const keyring = readIdentityKeyring(request.headers);
   if (keyring === null) return "invalid";
   if (keyring.gatewayJwt === undefined) return null;
