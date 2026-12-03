@@ -33,6 +33,10 @@ export interface Env {
   // Exact CAIL issuer assigned to this deployment. It cannot define a new
   // trust root; runtime verification accepts CAIL's canonical issuer only.
   CAIL_IDENTITY_ISSUER?: string;
+  // Exact Doorway origin. Doorway's service binding forwards every request on
+  // this origin; identity headers on any other origin (workers.dev) are
+  // ignored. A missing or malformed value fails authentication closed.
+  CAIL_CANONICAL_ORIGIN?: string;
   // Path scope for the anti-CSRF delivery cookie (cail_csrf_sitestudio).
   // Production is mounted at /site-studio on a shared origin alongside
   // sibling tools and untrusted published content. Runtime validation rejects a

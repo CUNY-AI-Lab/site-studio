@@ -75,6 +75,8 @@ function createEnv(): Env {
     CAIL_LOG_ENV: "test",
     CAIL_IDENTITY_JWKS: identityIssuer.jwksJson,
     CAIL_IDENTITY_ISSUER: CAIL_CANONICAL_ISSUER,
+    // BASE stands in for Doorway's canonical origin.
+    CAIL_CANONICAL_ORIGIN: BASE,
     SESSION_KV: kv,
     SITE_STUDIO_BUCKET: bucket,
     // SAFETY: Agent bindings are not reached by these middleware/asset tests.
@@ -283,6 +285,41 @@ describe("subject session retirement", () => {
 
     const setCookie = res.headers.get("set-cookie") || "";
     expect(setCookie).not.toContain("site-studio-session=");
+  });
+});
+
+describe("identity is trusted only on the canonical Doorway origin", () => {
+  it("authenticates on the canonical origin and ignores the same token elsewhere", async () => {
+    const headers = await identityHeaders("origin-gate");
+    const env = createEnv();
+
+    const canonical = await app.request(`${BASE}/api/csrf`, { headers }, env);
+    expect(canonical.status).toBe(204);
+    expect(csrfCookieSegment(canonical)).toContain("cail_csrf_sitestudio=");
+
+    for (const origin of [
+      "https://site-studio-app.ailab-452.workers.dev",
+      "https://evil.example",
+    ]) {
+      const ignored = await app.request(`${origin}/api/csrf`, { headers }, env);
+      expect(ignored.status).toBe(401);
+      expect(ignored.headers.get("cache-control")).toBe("no-store");
+      expect(ignored.headers.get("set-cookie")).toBeNull();
+      await expect(ignored.json()).resolves.toEqual({
+        error: {
+          code: "authentication_required",
+          message: "Please sign in to continue.",
+          launch: "/launch/site-studio",
+        },
+      });
+    }
+  });
+
+  it("rejects every identity when the canonical origin is not configured", async () => {
+    const env = createEnv();
+    env.CAIL_CANONICAL_ORIGIN = undefined;
+    const response = await app.request(`${BASE}/api/csrf`, { headers: await identityHeaders() }, env);
+    expect(response.status).toBe(401);
   });
 });
 

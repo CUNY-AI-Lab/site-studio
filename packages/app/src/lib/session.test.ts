@@ -241,6 +241,8 @@ function createEnv(overrides?: Partial<Env>): Env {
     LOADER: {} as WorkerLoader,
     CAIL_API_BASE: "https://cail.example/proxy",
     CAIL_IDENTITY_ISSUER: CAIL_CANONICAL_ISSUER,
+    // The test requests stand in for Doorway's canonical origin.
+    CAIL_CANONICAL_ORIGIN: "https://site-studio.test",
     CAIL_MODEL: "test-model",
     // SAFETY: Auth tests exercise only KV get/put for this binding.
     SESSION_KV: createMockKV(),
@@ -290,7 +292,7 @@ describe("authMiddleware", () => {
     const subject = TEST_SUBJECTS.alice;
     const token = await mintIdentityJwt(subject);
     const response = await app.request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token } },
       env
     );
@@ -330,7 +332,7 @@ describe("authMiddleware", () => {
     });
 
     const response = await app.request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       {
         headers: {
           "X-CAIL-Identity-JWT": token,
@@ -355,7 +357,7 @@ describe("authMiddleware", () => {
       CAIL_IDENTITY_JWKS: identityJwks
     });
 
-    const response = await app.request("http://site-studio.test/api/test", {}, env);
+    const response = await app.request("https://site-studio.test/api/test", {}, env);
     expect(response.status).toBe(401);
     // SAFETY: The authentication error response has the canonical nested CAIL
     // error object and a fixed Doorway launch path.
@@ -375,7 +377,7 @@ describe("authMiddleware", () => {
     app.get("/api/test", (c) => c.json({ user: c.get("user") }));
 
     const response = await app.request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": "not-a-jwt" } },
       createEnv({ CAIL_IDENTITY_JWKS: identityJwks })
     );
@@ -393,7 +395,7 @@ describe("authMiddleware", () => {
     const subject = TEST_SUBJECTS.bob;
     const gatewayToken = await mintGatewayJwt(subject);
     const response = await app.request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       {
         headers: {
           "X-CAIL-Identity-JWT": await mintIdentityJwt(subject),
@@ -416,7 +418,7 @@ describe("authMiddleware", () => {
     app.get("/api/test", (c) => c.json({ user: c.get("user") }));
 
     const response = await app.request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       {
         headers: {
           "X-CAIL-Identity-JWT": await mintIdentityJwt(TEST_SUBJECTS.bob),
@@ -436,7 +438,7 @@ describe("authMiddleware", () => {
 
     const env = createEnv({ CAIL_IDENTITY_JWKS: identityJwks });
     const response = await app.request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Subject": canonicalTestSubject("forged-header") } },
       env
     );
@@ -573,7 +575,7 @@ describe("authMiddleware anonymous-data migration", () => {
 
     const token = await mintIdentityJwt(SUBJECT);
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-1" } },
       env
     );
@@ -623,7 +625,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-recover-subject" } },
       env,
     );
@@ -664,7 +666,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const first = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-repeat" } },
       env
     );
@@ -672,7 +674,7 @@ describe("authMiddleware anonymous-data migration", () => {
     expect(migrateAnonymous).toHaveBeenCalledTimes(1);
 
     const repeat = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: `site-studio-session=${SUBJECT}` } },
       env
     );
@@ -704,7 +706,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token } },
       env,
     );
@@ -723,7 +725,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const first = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=unresolvable" } },
       env
     );
@@ -736,7 +738,7 @@ describe("authMiddleware anonymous-data migration", () => {
     seedLegacySession(bucket, "late-cookie", ANON);
     bucket.store.set(`projects/${ANON}/blog/index.html`, "<h1>leave in place</h1>");
     const later = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=late-cookie" } },
       env
     );
@@ -776,7 +778,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const first = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-retry" } },
       env
     );
@@ -790,7 +792,7 @@ describe("authMiddleware anonymous-data migration", () => {
     expect(bucket.store.has("sessions/anon-cookie-retry.json")).toBe(true);
 
     const retry = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-retry" } },
       env
     );
@@ -827,7 +829,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const first = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-lookup" } },
       env,
     );
@@ -837,7 +839,7 @@ describe("authMiddleware anonymous-data migration", () => {
     expect(bucket.store.has("sessions/anon-cookie-lookup.json")).toBe(true);
 
     const retryWithoutCookie = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token } },
       env,
     );
@@ -879,7 +881,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const first = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-a" } },
       env,
     );
@@ -888,7 +890,7 @@ describe("authMiddleware anonymous-data migration", () => {
     expect(bucket.store.get(`projects/${anonA}/blog/index.html`)).toBe("<h1>A</h1>");
 
     const retryWithDifferentCookie = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-b" } },
       env,
     );
@@ -942,14 +944,14 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const admitted = buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-admitted" } },
       env,
     );
     await claimStartedSignal;
 
     const noCookie = buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token } },
       env,
     );
@@ -982,7 +984,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-refused" } },
       env
     );
@@ -1039,7 +1041,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const refused = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: `site-studio-session=${cookieA}` } },
       env,
     );
@@ -1055,7 +1057,7 @@ describe("authMiddleware anonymous-data migration", () => {
       stateStores,
     );
     const recovered = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: `site-studio-session=${cookieB}` } },
       env,
     );
@@ -1093,7 +1095,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const first = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-retire" } },
       env
     );
@@ -1103,7 +1105,7 @@ describe("authMiddleware anonymous-data migration", () => {
     expect(bucket.store.has("sessions/anon-cookie-retire.json")).toBe(true);
 
     const retry = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-retire" } },
       env
     );
@@ -1131,7 +1133,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-invalid-expiry" } },
       env
     );
@@ -1151,7 +1153,7 @@ describe("authMiddleware anonymous-data migration", () => {
     try {
       const token = await mintIdentityJwt(SUBJECT);
       const response = await buildApp().request(
-        "http://site-studio.test/api/test",
+        "https://site-studio.test/api/test",
         {
           headers: {
             "X-CAIL-Identity-JWT": token,
@@ -1208,7 +1210,7 @@ describe("authMiddleware anonymous-data migration", () => {
 
     const token = await mintIdentityJwt(SUBJECT);
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token } }, // no anon cookie any more
       env
     );
@@ -1237,7 +1239,7 @@ describe("authMiddleware anonymous-data migration", () => {
     const token = await mintIdentityJwt(SUBJECT);
 
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token } },
       env
     );
@@ -1278,7 +1280,7 @@ describe("authMiddleware anonymous-data migration", () => {
 
     const token = await mintIdentityJwt(SUBJECT); // a DIFFERENT, second subject
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-1" } },
       env
     );
@@ -1326,7 +1328,7 @@ describe("authMiddleware anonymous-data migration", () => {
 
     const tokenA = await mintIdentityJwt(SUBJECT_A);
     const respA = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": tokenA, Cookie: "site-studio-session=anon-cookie-1" } },
       env
     );
@@ -1341,7 +1343,7 @@ describe("authMiddleware anonymous-data migration", () => {
     seedLegacySession(bucket, "anon-cookie-1", ANON);
     const tokenB = await mintIdentityJwt(SUBJECT_B);
     const respB = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": tokenB, Cookie: "site-studio-session=anon-cookie-1" } },
       env
     );
@@ -1376,7 +1378,7 @@ describe("authMiddleware anonymous-data migration", () => {
 
     const token = await mintIdentityJwt(SUBJECT);
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-1" } },
       env
     );
@@ -1431,7 +1433,7 @@ describe("authMiddleware anonymous-data migration", () => {
 
     const token = await mintIdentityJwt(SUBJECT);
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-1" } },
       env
     );
@@ -1468,7 +1470,7 @@ describe("authMiddleware anonymous-data migration", () => {
 
     const token = await mintIdentityJwt(SUBJECT);
     const response = await buildApp().request(
-      "http://site-studio.test/api/test",
+      "https://site-studio.test/api/test",
       { headers: { "X-CAIL-Identity-JWT": token, Cookie: "site-studio-session=anon-cookie-1" } },
       env
     );

@@ -747,6 +747,7 @@ const localIdentity = await resolveRequestIdentity(
   {
     CAIL_IDENTITY_JWKS: process.env.CAIL_IDENTITY_JWKS,
     CAIL_IDENTITY_ISSUER: process.env.CAIL_IDENTITY_ISSUER,
+    CAIL_CANONICAL_ORIGIN: baseUrl,
   },
 );
 if (localIdentity.status !== "verified") {
@@ -777,6 +778,9 @@ const env = {
   CAIL_MODEL: "local-browser-test",
   CAIL_IDENTITY_JWKS: process.env.CAIL_IDENTITY_JWKS,
   CAIL_IDENTITY_ISSUER: process.env.CAIL_IDENTITY_ISSUER,
+  // This process stands in for Doorway, so its own origin is the canonical
+  // origin on which injected identity headers are trusted.
+  CAIL_CANONICAL_ORIGIN: baseUrl,
   SESSION_KV: kv.asBinding(),
   SITE_STUDIO_BUCKET: bucket.asBinding(),
   SITE_BUILDER_AGENT: localSiteBuilderNamespace,
