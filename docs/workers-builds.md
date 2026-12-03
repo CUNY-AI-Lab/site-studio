@@ -30,7 +30,7 @@ Set these production-trigger build variables:
 | Name | Value | Kind |
 | --- | --- | --- |
 | `NODE_VERSION` | `24.22.1` | variable |
-| `BUN_VERSION` | `1.3.14` | variable |
+| `BUN_VERSION` | `1.4.3` | variable |
 | `SKIP_DEPENDENCY_INSTALL` | `1` | variable |
 
 `SKIP_DEPENDENCY_INSTALL=1` is deliberate. The repository entrypoint owns the
