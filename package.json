@@ -28,7 +28,7 @@
     "@oxlint/plugins": "1.79.0",
     "@playwright/test": "1.62.1",
     "oxlint": "1.79.0",
-    "ws": "8.21.0",
+    "ws": "8.23.0",
     "zod": "4.6.6"
   },
   "overrides": {
@@ -36,6 +36,7 @@
     "@modelcontextprotocol/client": "2.3.1",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@modelcontextprotocol/server": "2.3.1",
+    "cross-spawn": "7.1.2",
     "devalue": "5.9.4",
     "fast-uri": "3.1.8",
     "hono": "4.13.13",
@@ -47,6 +48,7 @@
     "qs": "6.16.1",
     "browserslist": "4.28.8",
     "body-parser": "2.4.0",
+    "ws": "8.23.0",
     "zod": "4.6.6"
   },
   "patchedDependencies": {
