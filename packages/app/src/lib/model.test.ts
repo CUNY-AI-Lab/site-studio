@@ -78,7 +78,7 @@ describe("resolveModelId", () => {
   });
 
   it("defaults to the canonical DeepSeek V4.1 Flash model", () => {
-    expect(DEFAULT_CAIL_MODEL).toBe("deepseek-v4.1-flash-1017");
+    expect(DEFAULT_CAIL_MODEL).toBe("deepseek-v4.1-flash-1214");
   });
 });
 
@@ -286,7 +286,7 @@ describe("createCailModel wire contract", () => {
 
     const { url, body } = captured();
     expect(url).toBe("https://cail.example/v1/chat/completions");
-    expect(body.model).toBe("deepseek-v4.1-flash-1017");
+    expect(body.model).toBe("deepseek-v4.1-flash-1214");
   });
 
   it("continues after a streamed tool call until the model returns text", async () => {
@@ -521,7 +521,7 @@ describe("createCailModel GATEWAY binding transport", () => {
         id: "chatcmpl-binding",
         object: "chat.completion",
         created: 0,
-        model: "deepseek-v4.1-flash-1017",
+        model: "deepseek-v4.1-flash-1214",
         choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
       }),
       { status: 200, headers: { "content-type": "application/json" } },
