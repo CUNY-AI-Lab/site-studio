@@ -1,15 +1,19 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
+import {
+  createCailClient,
+  createTopModelPicker,
+  type CailCatalogReader,
+} from "@cuny-ai-lab/cail-client";
 import { z } from "zod";
 
 /** Stable spend-attribution slug for this tool. */
 export const CAIL_APP_SLUG = "site-studio";
 
 /**
- * Default canonical CAIL model id. Gateway model IDs are prefix-free: the
- * complete model variant remains in the ID while provider/vendor namespaces
- * stay inside Gateway routing. DeepSeek V4.1 Flash 1214 is the default because
- * it is the current Site Studio coding model.
+ * Built-in model id, used only when the Gateway's catalog has not been read
+ * yet. Gateway model IDs are prefix-free: the complete model variant remains in
+ * the ID while provider/vendor namespaces stay inside Gateway routing.
  */
 export const DEFAULT_CAIL_MODEL = "deepseek-v4.1-flash-1214";
 
@@ -189,6 +193,28 @@ export function createCailAuthorityFetch(
  */
 export function resolveModelId(env: CailModelEnv): string {
   return resolveCanonicalModelId(env.CAIL_MODEL, DEFAULT_CAIL_MODEL, "CAIL_MODEL");
+}
+
+/** Reads the Gateway's public model catalog over the `GATEWAY` binding. */
+export function gatewayCatalog(env: CailModelEnv): CailCatalogReader {
+  if (!env.CAIL_API_BASE) throw new Error(SETUP_ERROR);
+  return createCailClient({
+    app: CAIL_APP_SLUG,
+    baseUrl: canonicalCailApiBase(env.CAIL_API_BASE),
+    fetchImpl: gatewayBindingFetch(env),
+    allowInsecureLoopback: true,
+  });
+}
+
+const topCodingModel = createTopModelPicker(["function-calling"]);
+
+/**
+ * The model for this turn: the CAIL_MODEL pin, or else the first tool-calling
+ * model the Gateway recommends. Undefined when the catalog has not been read.
+ */
+export async function currentModelId(env: CailModelEnv): Promise<string | undefined> {
+  if (env.CAIL_MODEL !== undefined) return resolveModelId(env);
+  return (await topCodingModel(gatewayCatalog(env)))?.id;
 }
 
 /**

@@ -23,15 +23,16 @@ export interface Env {
   // configuration, not proof of the live deployment; verify operations state
   // against the Gateway runtime contract.
   CAIL_API_BASE?: string;
-  // Canonical prefix-free model id for the Gateway's OpenAI-compatible path.
+  // Pins the coding model to a canonical prefix-free id. Unset, each turn uses the
+  // first tool-calling model the Gateway recommends.
   CAIL_MODEL?: string;
   // Private service binding to the Gateway's GatewayInternal entrypoint. Model
   // and image-inspection requests use it instead of the public internet.
   // Optional in the type so isolated tests can omit it; every model path
   // checks it and fails closed when absent.
   GATEWAY?: Fetcher;
-  // Canonical prefix-free vision model used to inspect project-owned images.
-  // Default deepseek-v4.1-flash-1214.
+  // Pins the vision model used to inspect project-owned images. Unset, the first
+  // vision model the Gateway recommends.
   CAIL_IMAGE_CLASSIFIER?: string;
   // Static public JWKS used to verify RS256 X-CAIL-Identity-JWT tokens for the
   // cail:site-studio audience. Stored as a JSON Wrangler secret.
