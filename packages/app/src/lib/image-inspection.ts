@@ -1,8 +1,9 @@
 import { generateText } from "ai";
-import { extractCailError } from "@cuny-ai-lab/cail-client";
+import { createTopModelPicker, extractCailError } from "@cuny-ai-lab/cail-client";
 import {
   assertCailJwtFresh,
   createCailModel,
+  gatewayCatalog,
   resolveCanonicalModelId,
   type CailModelEnv,
 } from "./model";
@@ -10,7 +11,7 @@ import { IMAGE_MAX_UPLOAD_BYTES } from "./constants";
 import { sniffImageType, type ImageType } from "./image-validation";
 import { describeModelStreamError } from "./model-stream-error";
 
-/** Canonical Gateway model used to inspect project-owned images. */
+/** Built-in vision model, used only when the Gateway's catalog has not been read yet. */
 export const DEFAULT_CAIL_IMAGE_CLASSIFIER = "deepseek-v4.1-flash-1214";
 
 export interface CailImageEnv extends CailModelEnv {
@@ -24,6 +25,14 @@ export function resolveImageClassifierId(env: CailImageEnv): string {
     DEFAULT_CAIL_IMAGE_CLASSIFIER,
     "CAIL_IMAGE_CLASSIFIER",
   );
+}
+
+const topVisionModel = createTopModelPicker(["vision"]);
+
+/** The CAIL_IMAGE_CLASSIFIER pin, or else the first vision model the Gateway recommends. */
+async function currentImageClassifierId(env: CailImageEnv): Promise<string> {
+  if (env.CAIL_IMAGE_CLASSIFIER !== undefined) return resolveImageClassifierId(env);
+  return (await topVisionModel(gatewayCatalog(env)))?.id ?? DEFAULT_CAIL_IMAGE_CLASSIFIER;
 }
 
 export const IMAGE_INSPECTION_INSTRUCTION =
@@ -80,7 +89,8 @@ export async function inspectImage(
   }
 
   try {
-    const classifier = resolveImageClassifierId(env);
+    const classifier = await currentImageClassifierId(env);
+    abortSignal?.throwIfAborted();
     const languageModel = createCailModel(
       { CAIL_API_BASE: env.CAIL_API_BASE, CAIL_MODEL: classifier, GATEWAY: env.GATEWAY },
       jwt,

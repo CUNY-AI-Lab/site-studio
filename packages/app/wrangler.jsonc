@@ -61,13 +61,9 @@
     // its /v1 model and quota paths. Chat and image-inspection calls address
     // {CAIL_API_BASE}/v1/chat/completions through the GATEWAY binding below.
     "CAIL_API_BASE": "https://tools.ailab.gc.cuny.edu",
-    // CAIL_MODEL: canonical, prefix-free Gateway model id. The Gateway owns
-    // provider selection and availability. DeepSeek V4.1 Flash 1214 is the
-    // default Site Studio coding model.
-    "CAIL_MODEL": "deepseek-v4.1-flash-1214",
-    // CAIL_IMAGE_CLASSIFIER: canonical, prefix-free vision model used by
-    // inspect_image for project-owned uploads.
-    "CAIL_IMAGE_CLASSIFIER": "deepseek-v4.1-flash-1214",
+    // CAIL_MODEL and CAIL_IMAGE_CLASSIFIER are unset on purpose: coding and
+    // image inspection use the Gateway's first recommended model that has the
+    // needed capability. Set either to a canonical, prefix-free id to pin it.
     "CAIL_IDENTITY_ISSUER": "https://tools.ailab.gc.cuny.edu/cail-sso",
     // CAIL_CANONICAL_ORIGIN: Doorway's exact origin. Doorway's service binding
     // forwards requests on this origin, so identity headers count only there.

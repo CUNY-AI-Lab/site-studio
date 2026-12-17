@@ -60,9 +60,10 @@ the public internet. Their URLs still name the canonical
 `https://tools.ailab.gc.cuny.edu/v1` API: the checked-in `CAIL_API_BASE` is
 that origin, the shared client owns the `/v1` model and quota paths, and the
 binding chooses the destination Worker. A deployment without the binding fails
-closed with a setup error. The active default is the canonical Gateway model
-`deepseek-v4.1-flash-1214`; any configured override must also be a canonical,
-prefix-free model ID. The Gateway owns provider selection and availability;
+closed with a setup error. Each turn uses the first tool-calling model the Gateway
+recommends, read from its public catalog and remembered for five minutes, so a
+change to the Gateway's recommended list arrives without a release. `CAIL_MODEL`
+pins a model instead; it must be a canonical, prefix-free model ID. The Gateway owns provider selection and availability;
 provider-native and `auto/` aliases are rejected.
 The app forwards only the separately verified,
 subject-bound gateway identity and stamps `X-CAIL-App: site-studio`. Site Studio
@@ -74,8 +75,8 @@ because an uncertain automatic retry can duplicate a paid execution.
 The agent can read a supplied public page with `read_url` and inspect a
 project-owned image with `inspect_image`. Page reading returns text and links;
 it does not provide general web search, sign-in access, or page JavaScript
-execution. Image inspection uses the configured `CAIL_IMAGE_CLASSIFIER`
-vision model through the same human Gateway quota and project session. The
+execution. Image inspection uses the first vision model the Gateway recommends,
+or the `CAIL_IMAGE_CLASSIFIER` pin, through the same human Gateway quota and project session. The
 primary coding model receives that observation, not an unsupported image input.
 Uploaded PDF text is available through `extract_document_text`.
 
@@ -269,7 +270,7 @@ declared in `packages/app/wrangler.jsonc`. Runtime configuration includes:
 - `CAIL_CANONICAL_ORIGIN`, the exact Doorway origin on which identity headers
   count; to send identity headers to `wrangler dev` by hand, set it in
   `.dev.vars` to the local origin
-- `CAIL_API_BASE`, `CAIL_MODEL`, and `CAIL_IMAGE_CLASSIFIER`
+- `CAIL_API_BASE`, and the optional `CAIL_MODEL` and `CAIL_IMAGE_CLASSIFIER` pins
 - the `GATEWAY` service binding to `cail-model-api` (entrypoint
   `GatewayInternal`); under `wrangler dev` it reaches a Gateway only when a
   local `cail-model-api` dev session is running

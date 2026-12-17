@@ -10,6 +10,7 @@ import {
   canonicalCailApiBase,
   createCailAuthorityFetch,
   createCailModel,
+  currentModelId,
   gatewayBindingFetch,
   resolveModelId,
 } from "./model";
@@ -41,6 +42,15 @@ function gatewayEnv(fetchImpl: typeof fetch, extra: { CAIL_API_BASE?: string; CA
 const unusedGateway = asTestGateway(asFetch(async () => {
   throw new Error("this test makes no gateway request");
 }));
+
+/** One catalog row, as the Gateway's public catalog serves it. */
+function catalogRow(id: string, order: number, capabilities: string[]) {
+  return {
+    id, object: "model", recommended: true, tier: "recommended", order, status: "active", modality: "text",
+    provider: "workers-ai", upstream_model: id, pricing_known: "catalog", streaming: true, sunset: null,
+    capabilities, context_length: 1000, registry_url: null,
+  };
+}
 
 describe("model-call JWT expiry guard", () => {
   const token = (exp: number) => `header.${btoa(JSON.stringify({ exp })).replace(/=/g, "")}.signature`;
@@ -77,8 +87,26 @@ describe("resolveModelId", () => {
     expect(resolveModelId({})).toBe(DEFAULT_CAIL_MODEL);
   });
 
-  it("defaults to the canonical DeepSeek V4.1 Flash model", () => {
-    expect(DEFAULT_CAIL_MODEL).toBe("deepseek-v4.1-flash-1214");
+});
+
+describe("currentModelId", () => {
+  it("uses the first tool-calling model the Gateway recommends", async () => {
+    const urls: string[] = [];
+    const env = gatewayEnv(asFetch(async (input) => {
+      urls.push(String(input));
+      return Response.json({ object: "list", data: [
+        catalogRow("third", 3, ["text-generation", "function-calling"]),
+        catalogRow("no-tools", 1, ["text-generation"]),
+        catalogRow("second", 2, ["text-generation", "function-calling"]),
+      ] });
+    }));
+    expect(await currentModelId(env)).toBe("second");
+    expect(urls).toEqual(["https://cail.example/v1/catalog?modality=text"]);
+  });
+
+  it("uses a CAIL_MODEL pin without reading the catalog", async () => {
+    expect(await currentModelId({ CAIL_API_BASE: "https://cail.example", CAIL_MODEL: "pinned", GATEWAY: unusedGateway }))
+      .toBe("pinned");
   });
 });
 

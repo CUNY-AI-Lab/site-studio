@@ -68,9 +68,30 @@ describe("inspectImage", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses the canonical DeepSeek V4.1 Flash vision model by default", () => {
-    expect(DEFAULT_CAIL_IMAGE_CLASSIFIER).toBe("deepseek-v4.1-flash-1214");
-    expect(resolveImageClassifierId({})).toBe("deepseek-v4.1-flash-1214");
+  it("uses the first vision model the Gateway recommends when nothing is pinned", async () => {
+    const row = (id: string, order: number, capabilities: string[]) => ({
+      id, object: "model", recommended: true, tier: "recommended", order, status: "active", modality: "text",
+      provider: "workers-ai", upstream_model: id, pricing_known: "catalog", streaming: true, sunset: null,
+      capabilities, context_length: 1000, registry_url: null,
+    });
+    const models: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      if (String(input).startsWith(`${BASE}/v1/catalog`)) {
+        return json({ object: "list", data: [
+          row("text-only", 1, ["text-generation"]),
+          row("sees", 2, ["text-generation", "vision"]),
+        ] });
+      }
+      models.push(inspectionBodySchema.parse(JSON.parse(String(init?.body))).model);
+      return json({
+        id: "chatcmpl-inspect",
+        object: "chat.completion",
+        choices: [{ index: 0, message: { role: "assistant", content: "A poster." }, finish_reason: "stop" }],
+      });
+    };
+    const result = await inspectImage(gatewayEnv(fetchImpl), "jwt-token", PNG_BYTES, options());
+    expect(result).toMatchObject({ ok: true, observation: "A poster." });
+    expect(models).toEqual(["sees"]);
   });
 
   it.each(["@cf/deepseek-ai/deepseek-v4.1-flash-1214", "openai/deepseek-v4.1-flash-1214", "auto/deepseek-v4.1-flash-1214"])(
@@ -158,7 +179,8 @@ describe("inspectImage", () => {
         signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       });
     };
-    const inspecting = inspectImage(gatewayEnv(fetchImpl), "jwt-token", PNG_BYTES, options(controller.signal));
+    const env = { ...gatewayEnv(fetchImpl), CAIL_IMAGE_CLASSIFIER: "pinned-vision-model" };
+    const inspecting = inspectImage(env, "jwt-token", PNG_BYTES, options(controller.signal));
     await ready;
     controller.abort(new DOMException("Stopped", "AbortError"));
 

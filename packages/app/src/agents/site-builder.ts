@@ -30,7 +30,7 @@ import {
   type SiteBuilderAgentProps,
   type SnapshotResult,
 } from "../types";
-import { createCailModel, gatewayBindingFetch, resolveModelId } from "../lib/model";
+import { createCailModel, currentModelId, DEFAULT_CAIL_MODEL, gatewayBindingFetch } from "../lib/model";
 import { inspectImage } from "../lib/image-inspection";
 import { PROTECTED_FILE_NAMES } from "../lib/constants";
 import { extractDocumentText } from "../lib/document";
@@ -2575,16 +2575,21 @@ export class SiteBuilderAgent extends AIChatAgent<Env> {
       // the CAIL subject; its error envelopes (authentication_required,
       // quota_exceeded, upstream_auth_error, …) surface to the client via the
       // stream unmodified.
-      const modelName = resolveModelId(this.env);
+      const currentModel = await currentModelId(this.env);
+      if (currentModel === undefined) emitDiagnostic("warning", "model_catalog_unavailable", {}, scopeLogging);
+      const modelName = currentModel ?? DEFAULT_CAIL_MODEL;
       // Correlation propagation: every outbound Gateway chat completion and
       // image-inspection call carries this request's traceparent +
       // X-CAIL-Request-Id so spend and upstream errors are followable end to
       // end (browser → worker → DO → Gateway). Both cross the private GATEWAY
       // service binding, never the public internet.
       const gatewayFetch = withCorrelationFetch(correlation, gatewayBindingFetch(this.env));
-      const model = createCailModel(this.env, identityJwt, gatewayFetch, {
-        sessionId: scope.projectId,
-      });
+      const model = createCailModel(
+        { CAIL_API_BASE: this.env.CAIL_API_BASE, CAIL_MODEL: modelName, GATEWAY: this.env.GATEWAY },
+        identityJwt,
+        gatewayFetch,
+        { sessionId: scope.projectId },
+      );
       const parsedBody = chatRequestBodySchema.safeParse(options?.body);
       const bodyMessages: RequestMessage[] | undefined = parsedBody.success
         ? parsedBody.data.messages

@@ -62,9 +62,8 @@ site-studio/
 - Project-scoped instance identity: `userId:projectId`
 - `codemode` wraps project operations so the model can write JavaScript that orchestrates multi-step work in a Dynamic Worker sandbox
 - `ask_user_question` remains available for structured clarification
-- The active default model is the canonical Gateway ID
-  `deepseek-v4.1-flash-1214`; any `CAIL_MODEL` override must remain a canonical,
-  prefix-free ID
+- Each turn uses the first tool-calling model the Gateway recommends; a
+  `CAIL_MODEL` pin must remain a canonical, prefix-free ID
 
 ## Frontend Transport
 
