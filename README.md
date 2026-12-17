@@ -61,7 +61,7 @@ the public internet. Their URLs still name the canonical
 that origin, the shared client owns the `/v1` model and quota paths, and the
 binding chooses the destination Worker. A deployment without the binding fails
 closed with a setup error. The active default is the canonical Gateway model
-`deepseek-v4.1-flash-1017`; any configured override must also be a canonical,
+`deepseek-v4.1-flash-1214`; any configured override must also be a canonical,
 prefix-free model ID. The Gateway owns provider selection and availability;
 provider-native and `auto/` aliases are rejected.
 The app forwards only the separately verified,

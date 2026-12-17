@@ -69,11 +69,11 @@ describe("inspectImage", () => {
   });
 
   it("uses the canonical DeepSeek V4.1 Flash vision model by default", () => {
-    expect(DEFAULT_CAIL_IMAGE_CLASSIFIER).toBe("deepseek-v4.1-flash-1017");
-    expect(resolveImageClassifierId({})).toBe("deepseek-v4.1-flash-1017");
+    expect(DEFAULT_CAIL_IMAGE_CLASSIFIER).toBe("deepseek-v4.1-flash-1214");
+    expect(resolveImageClassifierId({})).toBe("deepseek-v4.1-flash-1214");
   });
 
-  it.each(["@cf/deepseek-ai/deepseek-v4.1-flash-1017", "openai/deepseek-v4.1-flash-1017", "auto/deepseek-v4.1-flash-1017"])(
+  it.each(["@cf/deepseek-ai/deepseek-v4.1-flash-1214", "openai/deepseek-v4.1-flash-1214", "auto/deepseek-v4.1-flash-1214"])(
     "rejects provider-native and auto aliases for the classifier: %s",
     (modelId) => {
       expect(() => resolveImageClassifierId({ CAIL_IMAGE_CLASSIFIER: modelId }))

@@ -31,7 +31,7 @@ export interface Env {
   // checks it and fails closed when absent.
   GATEWAY?: Fetcher;
   // Canonical prefix-free vision model used to inspect project-owned images.
-  // Default deepseek-v4.1-flash-1017.
+  // Default deepseek-v4.1-flash-1214.
   CAIL_IMAGE_CLASSIFIER?: string;
   // Static public JWKS used to verify RS256 X-CAIL-Identity-JWT tokens for the
   // cail:site-studio audience. Stored as a JSON Wrangler secret.
